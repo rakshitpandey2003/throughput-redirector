@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>throughput-redirector</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0e1a;
+    --bg-glow: #131c33;
+    --surface: #121826;
+    --field: #171f30;
+    --border: #232d42;
+    --border-strong: #34405c;
+    --text: #edf1f7;
+    --muted: #7c879c;
+    --muted-dim: #4f596c;
+    --accent: #ffb454;
+    --accent-strong: #ffc97a;
+    --accent-ink: #2b1a04;
+    --online: #35d0a0;
+    --error: #ff6b6b;
+  }
+
+  * { box-sizing: border-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  html, body {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  .glow {
+    position: absolute;
+    top: -320px;
+    left: 50%;
+    width: 900px;
+    height: 700px;
+    transform: translateX(-50%);
+    background: radial-gradient(closest-side, var(--bg-glow), transparent);
+    pointer-events: none;
+    opacity: 0;
+    animation: glow-in 1.6s ease-out forwards;
+  }
+
+  @keyframes glow-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 28px;
+    z-index: 1;
+  }
+
+  .wordmark {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .wordmark span { color: var(--muted-dim); }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .status .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted-dim);
+    flex-shrink: 0;
+  }
+  .status.online .dot {
+    background: var(--online);
+    box-shadow: 0 0 0 0 rgba(53, 208, 160, 0.55);
+    animation: pulse 2.2s ease-out infinite;
+  }
+  .status.offline .dot { background: var(--error); }
+
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(53, 208, 160, 0.45); }
+    70%  { box-shadow: 0 0 0 8px rgba(53, 208, 160, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(53, 208, 160, 0); }
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px 80px;
+    text-align: center;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5.5vw, 52px);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+  h1 .l1 { display: block; font-weight: 400; color: var(--muted); }
+  h1 .l2 { display: block; font-weight: 700; color: var(--text); }
+
+  .sub {
+    margin: 18px 0 0;
+    max-width: 46ch;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  form {
+    margin-top: 40px;
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .field-wrap {
+    flex: 1;
+    position: relative;
+  }
+
+  input[type="url"] {
+    width: 100%;
+    background: var(--field);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 15px 16px;
+    color: var(--text);
+    font-size: 15px;
+    font-family: inherit;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  input[type="url"]::placeholder { color: var(--muted-dim); }
+  input[type="url"]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.16);
+  }
+  input[type="url"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: none;
+    border-radius: 10px;
+    padding: 0 22px;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  button.primary:hover { background: var(--accent-strong); }
+  button.primary:active { transform: scale(0.98); }
+  button.primary:disabled { opacity: 0.6; cursor: progress; }
+  button.primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .hint {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted-dim);
+  }
+
+  .error-msg {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--error);
+    display: none;
+  }
+
+  .result {
+    width: 100%;
+    max-width: 560px;
+    margin-top: 8px;
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    transition: max-height 0.35s ease, opacity 0.3s ease, margin-top 0.35s ease;
+  }
+  .result.show {
+    margin-top: 22px;
+    max-height: 220px;
+    opacity: 1;
+  }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 18px 20px;
+    text-align: left;
+  }
+
+  .result-source {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .result-source svg { flex-shrink: 0; opacity: 0.8; }
+
+  .result-link-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .result-link {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 16px;
+    color: var(--accent-strong);
+    text-decoration: none;
+    word-break: break-all;
+  }
+  .result-link:hover { text-decoration: underline; }
+
+  button.copy {
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  button.copy:hover { border-color: var(--accent); color: var(--accent-strong); }
+  button.copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.copy.copied { border-color: var(--online); color: var(--online); }
+
+  footer {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 0 24px 28px;
+    font-size: 13px;
+    color: var(--muted-dim);
+  }
+
+  @media (max-width: 520px) {
+    form { flex-direction: column; }
+    button.primary { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+
+  <header>
+    <div class="wordmark">throughput<span>/redirector</span></div>
+    <div class="status" id="status">
+      <span class="dot"></span>
+      <span id="status-text">connecting</span>
+    </div>
+  </header>
+
+  <main>
+    <h1>
+      <span class="l1">Turn a long link into</span>
+      <span class="l2">one you can say out loud.</span>
+    </h1>
+    <p class="sub">Paste any web address. Get back a short one, backed by a cache so it stays fast under load.</p>
+
+    <form id="shorten-form" novalidate>
+      <div class="field-wrap">
+        <input type="url" id="url-input" placeholder="https://example.com/a/very/long/path" required autocomplete="off" />
+      </div>
+      <button type="submit" class="primary" id="submit-btn">Shorten link</button>
+    </form>
+    <p class="hint">Only http and https links are accepted.</p>
+    <p class="error-msg" id="error"></p>
+
+    <div class="result" id="result">
+      <div class="result-card">
+        <div class="result-source" id="result-source"></div>
+        <div class="result-link-row">
+          <a id="result-link" class="result-link" href="#" target="_blank" rel="noopener"></a>
+          <button class="copy" id="copy-btn" type="button">Copy link</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>No signup. No tracking. Links live as long as this server runs.</footer>
+
+<script>
+  const form = document.getElementById('shorten-form')
+  const urlInput = document.getElementById('url-input')
+  const submitBtn = document.getElementById('submit-btn')
+  const result = document.getElementById('result')
+  const resultLink = document.getElementById('result-link')
+  const resultSource = document.getElementById('result-source')
+  const copyBtn = document.getElementById('copy-btn')
+  const errorEl = document.getElementById('error')
+  const statusEl = document.getElementById('status')
+  const statusText = document.getElementById('status-text')
+
+  const lockIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+
+  function showError(msg) {
+    errorEl.textContent = msg
+    errorEl.style.display = 'block'
+    result.classList.remove('show')
+  }
+
+  function clearError() {
+    errorEl.style.display = 'none'
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    clearError()
+    submitBtn.disabled = true
+    submitBtn.textContent = 'Shortening…'
+
+    try {
+      const raw = urlInput.value.trim()
+      const res = await fetch('/api/shorten', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: raw }),
+      })
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        showError(data.error === 'invalid url' ? 'That doesn’t look like a valid http or https link.' : `Couldn’t shorten that link (${res.status}).`)
+        return
+      }
+
+      let host = raw
+      let secure = false
+      try {
+        const parsed = new URL(raw)
+        host = parsed.hostname
+        secure = parsed.protocol === 'https:'
+      } catch {}
+
+      resultSource.innerHTML = (secure ? lockIcon : '') + `<span>Shortened from ${host}</span>`
+      resultLink.href = data.shortUrl
+      resultLink.textContent = data.shortUrl
+      copyBtn.textContent = 'Copy link'
+      copyBtn.classList.remove('copied')
+      result.classList.add('show')
+      urlInput.value = ''
+    } catch {
+      showError('Network error — the server may be unreachable.')
+    } finally {
+      submitBtn.disabled = false
+      submitBtn.textContent = 'Shorten link'
+    }
+  })
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(resultLink.href)
+      copyBtn.textContent = 'Copied'
+      copyBtn.classList.add('copied')
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy link'
+        copyBtn.classList.remove('copied')
+      }, 1600)
+    } catch {
+      // clipboard API unavailable; link is still selectable/clickable
+    }
+  })
+
+  async function checkStatus() {
+    const start = performance.now()
+    try {
+      const res = await fetch('/healthz', { cache: 'no-store' })
+      const ms = Math.round(performance.now() - start)
+      statusEl.className = 'status ' + (res.ok ? 'online' : 'offline')
+      statusText.textContent = res.ok ? `live · ${ms}ms` : 'offline'
+    } catch {
+      statusEl.className = 'status offline'
+      statusText.textContent = 'offline'
+    }
+  }
+
+  checkStatus()
+  setInterval(checkStatus, 6000)
+</script>
+</body>
+</html>
