@@ -1,7 +1,10 @@
+const fs = require('node:fs')
+const path = require('node:path')
 const Database = require('better-sqlite3')
 
-function createDb(path = process.env.DB_PATH || './data/redirects.db') {
-  const db = new Database(path)
+function createDb(dbPath = process.env.DB_PATH || './data/redirects.db') {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true })
+  const db = new Database(dbPath)
   db.pragma('journal_mode = WAL')
   db.exec(`
     CREATE TABLE IF NOT EXISTS redirects (
