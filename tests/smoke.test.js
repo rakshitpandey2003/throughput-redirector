@@ -176,3 +176,110 @@ test('GET /api/recent returns newest first, capped at 10', async () => {
   const { items } = res.json()
   assert.equal(items.length, 10)
 })
+
+test('POST /api/run-benchmark rejects requests with no token configured', async () => {
+  delete process.env.BENCH_TOKEN
+  const db = fakeDb({})
+  const cache = fakeCache()
+  const app = buildApp({ db, cache })
+
+  const res = await app.inject({ method: 'POST', url: '/api/run-benchmark' })
+  assert.equal(res.statusCode, 401)
+})
+
+test('POST /api/run-benchmark rejects a wrong token', async () => {
+  process.env.BENCH_TOKEN = 'secret'
+  const db = fakeDb({})
+  const cache = fakeCache()
+  const app = buildApp({ db, cache })
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/run-benchmark',
+    headers: { 'x-bench-token': 'wrong' },
+  })
+  assert.equal(res.statusCode, 401)
+  delete process.env.BENCH_TOKEN
+})
+
+test('POST /api/run-benchmark runs and returns results + system info for a valid token', async () => {
+  process.env.BENCH_TOKEN = 'secret'
+  const db = fakeDb({})
+  const cache = fakeCache()
+  let receivedOpts
+  const runBenchmark = async (opts) => {
+    receivedOpts = opts
+    return {
+      latency: { p99: 5 },
+      requests: { average: 1000 },
+      throughput: { average: 100000 },
+      duration: 10,
+      errors: 0,
+      timeouts: 0,
+      non2xx: 1000,
+      '2xx': 0,
+    }
+  }
+  const app = buildApp({ db, cache, runBenchmark })
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/run-benchmark',
+    headers: { 'x-bench-token': 'secret' },
+    payload: { connections: 50, duration: 5, pipelining: 2 },
+  })
+
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.deepEqual(body.config, { connections: 50, duration: 5, pipelining: 2 })
+  assert.equal(body.requests.average, 1000)
+  assert.ok(body.system.cpuCount > 0)
+  assert.ok(body.timestamp)
+  assert.match(receivedOpts.url, /\/bench$/)
+  delete process.env.BENCH_TOKEN
+})
+
+test('POST /api/run-benchmark clamps out-of-range config and rejects a concurrent run', async () => {
+  process.env.BENCH_TOKEN = 'secret'
+  const db = fakeDb({})
+  const cache = fakeCache()
+  let releaseFirst
+  let resolveStarted
+  const firstRunStarted = new Promise((resolve) => {
+    resolveStarted = resolve
+  })
+  let receivedOpts
+  const runBenchmark = async (opts) => {
+    receivedOpts = opts
+    resolveStarted()
+    await new Promise((resolve) => {
+      releaseFirst = resolve
+    })
+    return { latency: {}, requests: {}, throughput: {} }
+  }
+  const app = buildApp({ db, cache, runBenchmark })
+
+  const firstReq = app.inject({
+    method: 'POST',
+    url: '/api/run-benchmark',
+    headers: { 'x-bench-token': 'secret' },
+    payload: { connections: 99999, duration: -5, pipelining: 'nope' },
+  })
+  await firstRunStarted
+
+  assert.equal(receivedOpts.connections, 200)
+  assert.equal(receivedOpts.duration, 1)
+  assert.equal(receivedOpts.pipelining, 10)
+
+  const secondRes = await app.inject({
+    method: 'POST',
+    url: '/api/run-benchmark',
+    headers: { 'x-bench-token': 'secret' },
+  })
+  assert.equal(secondRes.statusCode, 429)
+
+  releaseFirst()
+  const firstRes = await firstReq
+  assert.equal(firstRes.statusCode, 200)
+  delete process.env.BENCH_TOKEN
+})

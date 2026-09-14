@@ -11,7 +11,16 @@ function createDb(path = process.env.DB_PATH || './data/redirects.db') {
     )
   `)
   migrate(db)
+  ensureBenchmarkTarget(db)
   return db
+}
+
+// Fixed redirect target for /api/run-benchmark so the live demo doesn't
+// depend on `make seed` having been run against this database.
+function ensureBenchmarkTarget(db) {
+  db.prepare(
+    "INSERT OR IGNORE INTO redirects (code, target_url, created_at) VALUES ('bench', 'https://example.com', CURRENT_TIMESTAMP)"
+  ).run()
 }
 
 function migrate(db) {

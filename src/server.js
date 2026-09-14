@@ -1,11 +1,22 @@
+const os = require('node:os')
 const path = require('node:path')
 const Fastify = require('fastify')
+const fastifyCors = require('@fastify/cors')
 const fastifyStatic = require('@fastify/static')
 const { nanoid } = require('nanoid')
+const autocannon = require('autocannon')
 const { TTL_SECONDS, createMemoryCache } = require('./cache')
 
-function buildApp({ db, cache, generateCode = () => nanoid(6), memoryCache = createMemoryCache() }) {
+function buildApp({
+  db,
+  cache,
+  generateCode = () => nanoid(6),
+  memoryCache = createMemoryCache(),
+  runBenchmark = (opts) => autocannon(opts),
+}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'production' })
+
+  app.register(fastifyCors, { origin: process.env.DASHBOARD_ORIGIN || '*' })
 
   app.register(fastifyStatic, {
     root: path.join(__dirname, '..', 'public'),
@@ -93,7 +104,64 @@ function buildApp({ db, cache, generateCode = () => nanoid(6), memoryCache = cre
 
   app.get('/api/recent', async () => ({ items: getRecent.all() }))
 
+  let benchmarkRunning = false
+
+  app.post('/api/run-benchmark', async (req, reply) => {
+    const token = process.env.BENCH_TOKEN
+    if (!token || req.headers['x-bench-token'] !== token) {
+      return reply.code(401).send({ error: 'unauthorized' })
+    }
+    if (benchmarkRunning) {
+      return reply.code(429).send({ error: 'a benchmark is already running' })
+    }
+
+    const body = req.body || {}
+    const connections = clamp(body.connections, 1, 200, 100)
+    const duration = clamp(body.duration, 1, 15, 10)
+    const pipelining = clamp(body.pipelining, 1, 10, 10)
+
+    benchmarkRunning = true
+    try {
+      const result = await runBenchmark({
+        url: `http://127.0.0.1:${process.env.PORT || 3000}/bench`,
+        connections,
+        duration,
+        pipelining,
+      })
+
+      return {
+        config: { connections, duration, pipelining },
+        latency: result.latency,
+        requests: result.requests,
+        throughput: result.throughput,
+        duration: result.duration,
+        errors: result.errors,
+        timeouts: result.timeouts,
+        non2xx: result.non2xx,
+        '2xx': result['2xx'],
+        system: {
+          platform: os.platform(),
+          arch: os.arch(),
+          cpuModel: os.cpus()[0]?.model,
+          cpuCount: os.cpus().length,
+          totalMemMB: Math.round(os.totalmem() / 1024 / 1024),
+          freeMemMB: Math.round(os.freemem() / 1024 / 1024),
+          nodeVersion: process.version,
+        },
+        timestamp: new Date().toISOString(),
+      }
+    } finally {
+      benchmarkRunning = false
+    }
+  })
+
   return app
+}
+
+function clamp(value, min, max, fallback) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
 }
 
 module.exports = { buildApp }
