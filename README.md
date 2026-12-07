@@ -14,6 +14,11 @@ A performance-focused URL shortener and redirection service engineered to maximi
               ┌─────────▼─────────┐
               │  Fastify worker   │  (each worker owns its own
               │   (server.js)     │   Redis + SQLite connections)
+              └─────────┬─────────┘
+                        │
+              ┌─────────▼─────────┐
+              │ in-process LRU    │  (per worker, 5000 entries,
+              │   (cache.js)      │   1 h TTL)
               └──┬─────────────┬──┘
                  │             │
          ┌───────▼──┐     ┌────▼─────┐
@@ -29,9 +34,10 @@ The primary process (`src/cluster.js`) forks one worker per `os.availableParalle
 
 This route is optimized above everything else in the codebase:
 
-1. **Redis hit** → immediate `302` redirect. No SQLite touched.
-2. **Redis miss** → look up the code in SQLite → if found, write it through to Redis with a TTL, then `302`.
-3. **Not found anywhere** → `404`.
+1. **In-process LRU hit** → immediate `302`. No network round-trip. Each worker keeps its own LRU (`createMemoryCache` in `src/cache.js`): up to 5000 entries, 1 h TTL (`TTL_SECONDS`), least-recently-used evicted first.
+2. **LRU miss, Redis hit** → store in the LRU, then `302`. No SQLite touched.
+3. **Redis miss** → look up the code in SQLite → if found, write it through to Redis with a TTL and into the LRU, then `302`.
+4. **Not found anywhere** → `404`.
 
 No body parsing, no verbose request logging in production, and no schema-driven serialization run on this route — it does the minimum work possible per request.
 
@@ -107,16 +113,19 @@ Read the output as: `Req/Sec` and `Latency` percentiles are the headline through
 
 ## Benchmark Results
 
-Measured on an Apple M4 MacBook Air (10 cores, 16 GB RAM), macOS 26.7.3, Node.js 20.20.2, Redis 7 (`redis:7-alpine` via Docker).
+Measured on an Apple M4 MacBook Air (10 cores, 16 GB RAM), macOS 26.7.3, Node.js 20.20.2, Redis 8.10.1 installed natively via Homebrew.
 
 ```bash
 autocannon -c 300 -d 15 -p 10 http://127.0.0.1:3000/gh
 autocannon -c 500 -d 15 -p 10 http://127.0.0.1:3000/gh
 ```
 
-| Connections | Throughput (median) | p50 latency | p99 latency |
-|-------------|---------------------|-------------|-------------|
-| 300 / 500   | ~136K req/s         | 21 ms       | 44 ms       |
+Median throughput across runs: ~136K req/s.
+
+| Connections | p50 latency | p99 latency |
+|-------------|-------------|-------------|
+| 300         | 21 ms       | 44 ms       |
+| 500         | 37 ms       | 59 ms       |
 
 Load generator and server ran on the same machine, so autocannon competes with the workers for CPU; numbers on separate hosts will differ.
 
