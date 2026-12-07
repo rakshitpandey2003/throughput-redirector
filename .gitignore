@@ -10,3 +10,4 @@ npm-debug.log*
 CLAUDE.md
 .claude/
 benchmark-result.txt
+.env.example

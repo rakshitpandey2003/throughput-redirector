@@ -58,7 +58,7 @@ make seed             # seed SQLite with a few sample redirects (gh, al, nx)
 make dev              # or: make start   (clustered, production-style)
 ```
 
-Environment variables (see `.env.example`):
+Environment variables the server reads (put them in a local `.env` if you want to override anything):
 
 | Var         | Default                        | Meaning |
 |-------------|---------------------------------|---------|
@@ -66,6 +66,8 @@ Environment variables (see `.env.example`):
 | `DB_PATH`   | `./data/redirects.db`           | SQLite file path |
 | `REDIS_URL` | `redis://127.0.0.1:6379`        | Redis connection string |
 | `NODE_ENV`  | —                                | `production` disables the Fastify request logger |
+| `BENCH_TOKEN` | — | Shared secret for the `X-Bench-Token` header on `POST /api/run-benchmark`; leave it unset and that endpoint stays off |
+| `DASHBOARD_ORIGIN` | `*` | Origin allowed to call the API over CORS, e.g. where your dashboard is hosted |
 
 Once running, open **http://localhost:3000/** for the dashboard, or drive it directly:
 
