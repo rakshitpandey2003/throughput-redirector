@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOCAL_BIN="$SCRIPT_DIR/../node_modules/.bin/autocannon"
 
 TARGET_URL="${1:-http://127.0.0.1:3000/gh}"
-CONNECTIONS="${CONNECTIONS:-100}"
+CONNECTIONS="${CONNECTIONS:-300}"
 DURATION="${DURATION:-15}"
 PIPELINING="${PIPELINING:-10}"
 

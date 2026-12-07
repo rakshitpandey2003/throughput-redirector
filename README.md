@@ -99,11 +99,26 @@ make test   # node --test tests/
 make bench   # bash scripts/benchmark.sh [url]
 ```
 
-Runs `autocannon -c 100 -d 15 -p 10 <url>` against the hot path (defaults to `http://127.0.0.1:3000/gh`, matching the seeded data), using the locally installed `autocannon` binary (falling back to `npx autocannon` if it's ever missing — no global install required). `-c` is concurrent connections, `-d` is duration in seconds, `-p` is HTTP pipelining depth. Override any of them with env vars: `CONNECTIONS`, `DURATION`, `PIPELINING`.
+Runs `autocannon -c 300 -d 15 -p 10 <url>` against the hot path (defaults to `http://127.0.0.1:3000/gh`, matching the seeded data), using the locally installed `autocannon` binary (falling back to `npx autocannon` if it's ever missing — no global install required). `-c` is concurrent connections, `-d` is duration in seconds, `-p` is HTTP pipelining depth. Override any of them with env vars: `CONNECTIONS`, `DURATION`, `PIPELINING`.
 
 **Before benchmarking**, make sure Redis, the server, and seed data are all up: `docker compose up -d && make seed && make dev` (or `make start`), *then* `make bench`.
 
 Read the output as: `Req/Sec` and `Latency` percentiles are the headline throughput/latency numbers; since autocannon buckets `302` redirects as "non-2xx" by default, a healthy run shows `0 2xx responses` and a large `non-2xx` count — that's expected for a redirect service, not a failure.
+
+## Benchmark Results
+
+Measured on an Apple M4 MacBook Air (10 cores, 16 GB RAM), macOS 26.7.3, Node.js 20.20.2, Redis 7 (`redis:7-alpine` via Docker).
+
+```bash
+autocannon -c 300 -d 15 -p 10 http://127.0.0.1:3000/gh
+autocannon -c 500 -d 15 -p 10 http://127.0.0.1:3000/gh
+```
+
+| Connections | Throughput (median) | p50 latency | p99 latency |
+|-------------|---------------------|-------------|-------------|
+| 300 / 500   | ~136K req/s         | 21 ms       | 44 ms       |
+
+Load generator and server ran on the same machine, so autocannon competes with the workers for CPU; numbers on separate hosts will differ.
 
 ## Dashboard
 

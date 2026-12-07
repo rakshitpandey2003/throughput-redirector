@@ -116,7 +116,7 @@ function buildApp({
     }
 
     const body = req.body || {}
-    const connections = clamp(body.connections, 1, 200, 100)
+    const connections = clamp(body.connections, 1, 500, 300)
     const duration = clamp(body.duration, 1, 15, 10)
     const pipelining = clamp(body.pipelining, 1, 10, 10)
 

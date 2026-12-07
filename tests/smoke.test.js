@@ -267,7 +267,7 @@ test('POST /api/run-benchmark clamps out-of-range config and rejects a concurren
   })
   await firstRunStarted
 
-  assert.equal(receivedOpts.connections, 200)
+  assert.equal(receivedOpts.connections, 500)
   assert.equal(receivedOpts.duration, 1)
   assert.equal(receivedOpts.pipelining, 10)
 
